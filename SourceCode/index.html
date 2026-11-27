@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFA to DFA Converter</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --ink: #1d2433; --muted: #5b6475; --line: #d8dce4;
+    --accent: #2f5bd3; --soft: #eef2fc; --ok: #1d7f46; --ok-bg: #e2f3e9; --bad: #b3261e; --bad-bg: #fdecea;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 16px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 21px; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  main { display: grid; grid-template-columns: 370px minmax(0, 1fr); gap: 20px; padding: 20px 24px; max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 20px; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; }
+  .card h3 { margin: 0 0 6px; font-size: 14px; color: var(--muted); font-weight: 600; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  .hint { font-weight: 400; color: var(--muted); }
+  input, textarea, select { width: 100%; font: 14px var(--mono); padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  select { font-family: inherit; }
+  textarea { min-height: 190px; resize: vertical; line-height: 1.45; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  button.secondary { background: #fff; color: var(--accent); }
+  .errors { background: var(--bad-bg); border: 1px solid #f1b5ae; color: var(--bad); padding: 10px 12px; border-radius: 6px; margin-top: 12px; white-space: pre-line; font-size: 14px; }
+  .hidden { display: none; }
+  .placeholder { color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: start; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; font: 14px var(--mono); }
+  th, td { border: 1px solid var(--line); padding: 5px 12px; text-align: center; white-space: nowrap; }
+  th { background: var(--soft); font-weight: 600; }
+  .legend { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  svg.graph { width: 100%; max-height: 520px; display: block; border: 1px solid var(--line); border-radius: 8px; background: #fcfcfd; }
+  ol.steps { font: 13.5px var(--mono); padding-left: 26px; margin: 0; }
+  ol.steps li { margin: 2px 0; }
+  ol.steps .new { color: var(--accent); font-weight: 600; }
+  .badge { display: inline-block; padding: 1px 10px; border-radius: 999px; font-weight: 700; font-size: 13px; }
+  .accept { background: var(--ok-bg); color: var(--ok); }
+  .reject { background: var(--bad-bg); color: var(--bad); }
+  .trace { font: 13.5px var(--mono); overflow-wrap: anywhere; margin: 2px 0 10px; }
+  .result p { margin: 10px 0 0; }
+  .summary { display: flex; gap: 22px; flex-wrap: wrap; font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+  .summary b { color: var(--ink); }
+</style>
+</head>
+<body>
+<header>
+  <h1>NFA → DFA Converter</h1>
+  <p>Subset construction with ε-closure · CSET302 Automata Theory and Computability</p>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>1. Define the NFA</h2>
+      <label for="example">Load an example</label>
+      <select id="example"></select>
+
+      <label for="states">States <span class="hint">(comma or space separated)</span></label>
+      <input id="states" spellcheck="false">
+      <label for="alphabet">Alphabet Σ <span class="hint">(single characters)</span></label>
+      <input id="alphabet" spellcheck="false">
+      <label for="start">Start state</label>
+      <input id="start" spellcheck="false">
+      <label for="finals">Final states</label>
+      <input id="finals" spellcheck="false">
+      <label for="transitions">Transitions <span class="hint">one per line: <code>state, symbol -&gt; targets</code>; write <code>eps</code> for ε</span></label>
+      <textarea id="transitions" spellcheck="false"></textarea>
+
+      <div class="row">
+        <button id="convert">Convert to DFA</button>
+        <button id="clear" class="secondary">Clear</button>
+      </div>
+      <div id="errors" class="errors hidden" role="alert"></div>
+    </div>
+
+    <div class="card">
+      <h2>3. Test a string</h2>
+      <label for="input">Input string <span class="hint">(leave empty to test ε)</span></label>
+      <input id="input" spellcheck="false">
+      <div class="row"><button id="test">Run on NFA and DFA</button></div>
+      <div id="testResult" class="result" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section id="results">
+    <div class="card">
+      <h2>2. Result</h2>
+      <div id="summary" class="summary"></div>
+      <div class="grid2">
+        <div><h3>NFA transition table</h3><div id="nfaTable" class="table-wrap"></div></div>
+        <div><h3>DFA transition table</h3><div id="dfaTable" class="table-wrap"></div></div>
+      </div>
+      <p class="legend">→ start state &nbsp;·&nbsp; * final state &nbsp;·&nbsp; ∅ empty set (in the DFA: dead/trap state)</p>
+    </div>
+
+    <div class="card">
+      <h2>State diagrams</h2>
+      <div class="grid2">
+        <div><h3>NFA</h3><div id="nfaGraph"></div></div>
+        <div><h3>DFA</h3><div id="dfaGraph"></div></div>
+      </div>
+      <p class="legend">Double circle = final state, arrow from nowhere = start state, dashed = dead state. Hover a DFA state to see its NFA subset.</p>
+    </div>
+
+    <div class="card">
+      <h2>Subset construction steps</h2>
+      <ol id="steps" class="steps"></ol>
+    </div>
+  </section>
+</main>
+
+<script src="nfa_dfa.js"></script>
+<script src="examples.js"></script>
+<script>
+  const { parseNFA, nfaToDfa, simulateNFA, simulateDFA, setName, EPS, DEAD } = NFADFA;
+  const $ = (id) => document.getElementById(id);
+  const FIELDS = ['states', 'alphabet', 'start', 'finals', 'transitions'];
+  let nfa = null;
+  let dfa = null;
+
+  // Everything user-typed goes through esc() before it reaches innerHTML.
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function loadExample(i) {
+    const ex = EXAMPLES[i];
+    [...FIELDS, 'input'].forEach((f) => { $(f).value = ex[f]; });
+    $('example').value = i;
+  }
+
+  function convert() {
+    $('errors').classList.add('hidden');
+    $('testResult').innerHTML = '';
+    try {
+      nfa = parseNFA(Object.fromEntries(FIELDS.map((f) => [f, $(f).value])));
+      dfa = nfaToDfa(nfa);
+    } catch (e) {
+      nfa = dfa = null;
+      $('errors').textContent = e.message;
+      $('errors').classList.remove('hidden');
+      renderEmpty('Fix the errors in the NFA definition, then press Convert.');
+      return false;
+    }
+    renderResults();
+    return true;
+  }
+
+  function renderEmpty(message) {
+    $('summary').innerHTML = '';
+    ['nfaTable', 'dfaTable', 'nfaGraph', 'dfaGraph'].forEach((id) => { $(id).innerHTML = `<p class="placeholder">${esc(message)}</p>`; });
+    $('steps').innerHTML = '';
+  }
+
+  const mark = (name, isStart, isFinal) => `${isStart ? '→' : ' '}${isFinal ? '*' : ' '}${name}`;
+
+  function table(headers, rows) {
+    const th = headers.map((h) => `<th>${esc(h)}</th>`).join('');
+    const tr = rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+    return `<table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+  }
+
+  function renderResults() {
+    const usesEps = nfa.states.some((s) => nfa.delta[s][EPS]);
+    const symbols = usesEps ? [...nfa.alphabet, EPS] : nfa.alphabet;
+    const order = (list) => nfa.states.filter((s) => (list || []).includes(s));
+
+    $('summary').innerHTML =
+      `<span>NFA states: <b>${nfa.states.length}</b></span>` +
+      `<span>DFA states: <b>${dfa.states.length}</b></span>` +
+      `<span>Dead state: <b>${dfa.delta[DEAD] ? 'yes' : 'no'}</b></span>` +
+      `<span>ε-moves: <b>${usesEps ? 'yes' : 'no'}</b></span>`;
+
+    $('nfaTable').innerHTML = table(
+      ['State', ...symbols],
+      nfa.states.map((s) => [mark(s, s === nfa.start, nfa.finals.includes(s)),
+        ...symbols.map((a) => setName(order(nfa.delta[s][a])))]),
+    );
+    $('dfaTable').innerHTML = table(
+      ['DFA state', 'NFA states', ...dfa.alphabet],
+      dfa.states.map((st) => [mark(st.name, st.name === dfa.start, st.final), setName(st.set),
+        ...dfa.alphabet.map((a) => dfa.delta[st.name][a])]),
+    );
+
+    const nfaEdges = [];
+    nfa.states.forEach((s) => Object.entries(nfa.delta[s]).forEach(([a, ts]) => ts.forEach((t) => nfaEdges.push([s, a, t]))));
+    $('nfaGraph').innerHTML = drawGraph('nfa', nfa.states, nfa.start, nfa.finals, nfaEdges, {});
+
+    const dfaEdges = [];
+    dfa.states.forEach((st) => dfa.alphabet.forEach((a) => dfaEdges.push([st.name, a, dfa.delta[st.name][a]])));
+    const tips = Object.fromEntries(dfa.states.map((st) => [st.name, `${st.name} = ${setName(st.set)}`]));
+    $('dfaGraph').innerHTML = drawGraph('dfa', dfa.states.map((st) => st.name), dfa.start, dfa.finals, dfaEdges, tips);
+
+    const startSet = dfa.states[0].set;
+    $('steps').innerHTML =
+      `<li>Start: ε-closure({${esc(nfa.start)}}) = ${esc(setName(startSet))} = <span class="new">${esc(dfa.start)}</span></li>` +
+      dfa.steps.map((st) =>
+        `<li>δ(${esc(st.from)}, ${esc(st.symbol)}) = ε-closure(move(${esc(setName(st.fromSet))}, ${esc(st.symbol)}))` +
+        ` = ε-closure(${esc(setName(st.moved))}) = ${esc(setName(st.closed))} = ` +
+        (st.isNew ? `<span class="new">${esc(st.to)} (new)</span>` : esc(st.to)) + '</li>').join('');
+  }
+
+  /**
+   * Draw a state diagram as inline SVG. States sit on a circle (start state on the left);
+   * edges between the same pair of states are merged into one labelled arrow, and each
+   * arrow bends to its left so A→B and B→A never overlap.
+   */
+  function drawGraph(id, names, start, finals, edges, tips) {
+    const r = 22;
+    names = [start, ...names.filter((s) => s !== start)];
+    const n = names.length;
+    const R = n < 2 ? 0 : Math.max(95, (n * 100) / (2 * Math.PI));
+    const size = 2 * (R + 85);
+    const c = size / 2;
+    const pos = {};
+    names.forEach((s, i) => {
+      const t = Math.PI + (2 * Math.PI * i) / n;
+      pos[s] = { x: c + R * Math.cos(t), y: c + R * Math.sin(t), t };
+    });
+    const f = (v) => v.toFixed(1);
+    const rot = (t, a) => [Math.cos(t + a), Math.sin(t + a)];
+
+    const groups = new Map();
+    for (const [from, a, to] of edges) {
+      const k = `${from}\u0000${to}`;
+      if (!groups.has(k)) groups.set(k, { from, to, labels: [] });
+      groups.get(k).labels.push(a);
+    }
+
+    let paths = '';
+    let labels = '';
+    for (const { from, to, labels: ls } of groups.values()) {
+      const A = pos[from];
+      const B = pos[to];
+      const text = esc(ls.join(','));
+      if (from === to) {
+        // Self-loop drawn on the outer side of the node.
+        const [x1, y1] = rot(A.t, -0.55); const [x2, y2] = rot(A.t, 0.55);
+        const [c1x, c1y] = rot(A.t, -0.6); const [c2x, c2y] = rot(A.t, 0.6);
+        paths += `<path d="M${f(A.x + r * x1)},${f(A.y + r * y1)} C${f(A.x + 3.4 * r * c1x)},${f(A.y + 3.4 * r * c1y)} ` +
+          `${f(A.x + 3.4 * r * c2x)},${f(A.y + 3.4 * r * c2y)} ${f(A.x + (r + 2) * x2)},${f(A.y + (r + 2) * y2)}" marker-end="url(#${id}-arrow)"/>`;
+        labels += `<text x="${f(A.x + 2.95 * r * Math.cos(A.t))}" y="${f(A.y + 2.95 * r * Math.sin(A.t) + 4)}">${text}</text>`;
+      } else {
+        const dx = B.x - A.x; const dy = B.y - A.y; const len = Math.hypot(dx, dy);
+        const nx = dy / len; const ny = -dx / len;
+        const qx = (A.x + B.x) / 2 + nx * 24; const qy = (A.y + B.y) / 2 + ny * 24;
+        const toward = (P, rad) => { const l = Math.hypot(qx - P.x, qy - P.y); return [P.x + ((qx - P.x) * rad) / l, P.y + ((qy - P.y) * rad) / l]; };
+        const [sx, sy] = toward(A, r); const [ex, ey] = toward(B, r + 2);
+        paths += `<path d="M${f(sx)},${f(sy)} Q${f(qx)},${f(qy)} ${f(ex)},${f(ey)}" marker-end="url(#${id}-arrow)"/>`;
+        const mx = (A.x + 2 * qx + B.x) / 4 + nx * 9; const my = (A.y + 2 * qy + B.y) / 4 + ny * 9;
+        labels += `<text x="${f(mx)}" y="${f(my + 4)}">${text}</text>`;
+      }
+    }
+
+    const S = pos[start];
+    const [ux, uy] = rot(S.t, 1.25); // off to the side so it never overlaps a self-loop
+    paths += `<path d="M${f(S.x + ux * (r + 34))},${f(S.y + uy * (r + 34))} L${f(S.x + ux * (r + 2))},${f(S.y + uy * (r + 2))}" marker-end="url(#${id}-arrow)"/>`;
+
+    const nodes = names.map((s) => {
+      const { x, y } = pos[s];
+      const dead = s === DEAD;
+      const fs = s.length > 3 ? 11 : 14;
+      return `<g class="node"><title>${esc(tips[s] || s)}</title>` +
+        `<circle cx="${f(x)}" cy="${f(y)}" r="${r}" fill="#fff" stroke="${dead ? '#8a91a0' : '#1d2433'}" stroke-width="1.6"${dead ? ' stroke-dasharray="4 3"' : ''}/>` +
+        (finals.includes(s) ? `<circle cx="${f(x)}" cy="${f(y)}" r="${r - 4}" fill="none" stroke="#1d2433" stroke-width="1.3"/>` : '') +
+        `<text x="${f(x)}" y="${f(y + fs / 3)}" font-size="${fs}">${esc(s)}</text></g>`;
+    }).join('');
+
+    return `<svg class="graph" viewBox="0 0 ${f(size)} ${f(size)}" role="img" aria-label="${id.toUpperCase()} state diagram">` +
+      `<defs><marker id="${id}-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">` +
+      `<path d="M0,0 L10,5 L0,10 z" fill="#1d2433"/></marker></defs>` +
+      `<g fill="none" stroke="#1d2433" stroke-width="1.4">${paths}</g>` +
+      `<g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="13" text-anchor="middle" fill="#2f5bd3" ` +
+      `stroke="#fcfcfd" stroke-width="4" paint-order="stroke">${labels}</g>` +
+      `<g font-family="ui-monospace, Menlo, Consolas, monospace" text-anchor="middle" fill="#1d2433">${nodes}</g></svg>`;
+  }
+
+  function runTest() {
+    const s = $('input').value.trim();
+    const path = (trace, show) => esc(show(trace[0])) + [...s].map((c, i) => ` —${esc(c)}→ ${esc(show(trace[i + 1]))}`).join('');
+    const badge = (ok) => `<span class="badge ${ok ? 'accept' : 'reject'}">${ok ? 'ACCEPTED' : 'REJECTED'}</span>`;
+    try {
+      const n = simulateNFA(nfa, s);
+      const d = simulateDFA(dfa, s);
+      $('testResult').innerHTML =
+        `<p>Input: <code>${esc(s || 'ε (empty string)')}</code></p>` +
+        `<p><b>NFA</b> ${badge(n.accepted)}</p><div class="trace">${path(n.trace, setName)}</div>` +
+        `<p><b>DFA</b> ${badge(d.accepted)}</p><div class="trace">${path(d.trace, (x) => x)}</div>` +
+        `<p class="legend">${n.accepted === d.accepted ? '✓ Both machines give the same answer.' : '✗ The machines disagree (this indicates a bug).'}</p>`;
+    } catch (e) {
+      $('testResult').innerHTML = `<div class="errors">${esc(e.message)}</div>`;
+    }
+  }
+
+  EXAMPLES.forEach((ex, i) => $('example').add(new Option(ex.name, i)));
+  $('example').onchange = () => { loadExample(Number($('example').value)); if (convert()) runTest(); };
+  $('convert').onclick = convert;
+  $('test').onclick = () => { if (convert()) runTest(); }; // re-convert so edits are never stale
+  $('input').onkeydown = (e) => { if (e.key === 'Enter') $('test').click(); };
+  $('clear').onclick = () => {
+    [...FIELDS, 'input'].forEach((f) => { $(f).value = ''; });
+    $('errors').classList.add('hidden');
+    $('testResult').innerHTML = '';
+    renderEmpty('Enter an NFA and press Convert.');
+  };
+
+  // Optional URL parameters, e.g. ?ex=2&input=ab or ?states=q0,q1&... (used for screenshots and sharing).
+  const params = new URLSearchParams(location.search);
+  const exIndex = Number(params.get('ex')) - 1;
+  loadExample(EXAMPLES[exIndex] ? exIndex : 0);
+  for (const [k, v] of params) if ([...FIELDS, 'input'].includes(k)) $(k).value = v;
+  if (convert()) runTest();
+</script>
+</body>
+</html>
